@@ -1,11 +1,14 @@
 [package]
 name = "rfq-airlock"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
+description = "Offline RFQ-to-CSV extractor with local PII/NDA masking"
 
 [dependencies]
 anyhow = "1.0"
 csv = "1.3"
+eframe = "0.29"
 pdf-extract = "0.7"
 regex = "1.11"
+rfd = "0.15"
 zeroize = { version = "1.8", features = ["derive"] }

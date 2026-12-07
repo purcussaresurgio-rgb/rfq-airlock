@@ -259,13 +259,96 @@ fn watch_folder() -> Result<()> {
     }
 }
 
+
+use eframe::egui;
+
+struct AirlockGui {
+    status: String,
+    last_dir: Option<std::path::PathBuf>,
+}
+
+impl Default for AirlockGui {
+    fn default() -> Self {
+        let _ = fs::create_dir_all("2_Ready_CSVs");
+        if !Path::new("buyers.txt").exists() {
+            let _ = fs::write("buyers.txt", "Lakeshore Precision Valve Co.\n");
+        }
+        Self {
+            status: "Drop an RFQ PDF onto this window, or click Select PDF.".to_string(),
+            last_dir: None,
+        }
+    }
+}
+
+impl AirlockGui {
+    fn process_path(&mut self, pdf_path: std::path::PathBuf) {
+        let t0 = Instant::now();
+        let ready_d = Path::new("2_Ready_CSVs");
+        let _ = fs::create_dir_all(ready_d);
+        let stem = pdf_path.file_stem().unwrap_or_default().to_string_lossy().to_string();
+        let csv_out = ready_d.join(format!("{}.csv", stem));
+        let rec_out = ready_d.join(format!("{}_receipt.txt", stem));
+        match RawDocument::from_pdf(&pdf_path).and_then(|r| r.scrub(&load_buyers())).and_then(|sc| {
+            let masked = sc.token_map.len();
+            sc.extract_deterministic().map(|q| (q, masked))
+        }) {
+            Ok((q, masked)) => {
+                let _ = write_csv(&q, &csv_out);
+                let secs = t0.elapsed().as_secs_f32();
+                let _ = fs::write(&rec_out, format!("file: {}.pdf\nbuyer: {}\nitems: {}\nmasked_entities: {}\nmode: offline\nelapsed: {:.2}s\n", stem, q.buyer_reference, q.items.len(), masked, secs));
+                self.status = format!("Done in {:.2}s: {} line items extracted ({} PII masked).\nSaved: {}", secs, q.items.len(), masked, csv_out.display());
+                self.last_dir = Some(ready_d.to_path_buf());
+            }
+            Err(e) => {
+                self.status = format!("Error: {}", e);
+                self.last_dir = None;
+            }
+        }
+    }
+}
+
+impl eframe::App for AirlockGui {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        let dropped: Vec<std::path::PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().filter_map(|f| f.path.clone()).collect());
+        if let Some(p) = dropped.into_iter().next() {
+            self.process_path(p);
+        }
+        egui::CentralPanel::default().show(ctx, |ui| {
+            ui.add_space(10.0);
+            ui.heading("RFQ Airlock");
+            ui.label("Offline PDF-to-CSV quote extractor (zero network calls).");
+            ui.add_space(14.0);
+            if ui.add_sized([220.0, 38.0], egui::Button::new("Select RFQ PDF...")).clicked() {
+                if let Some(p) = rfd::FileDialog::new().add_filter("PDF", &["pdf", "PDF"]).pick_file() {
+                    self.process_path(p);
+                }
+            }
+            ui.add_space(14.0);
+            ui.group(|ui| {
+                ui.set_min_width(400.0);
+                ui.label(&self.status);
+            });
+            if let Some(dir) = &self.last_dir {
+                ui.add_space(10.0);
+                if ui.button("Open Output Folder").clicked() {
+                    let _ = Command::new("xdg-open").arg(dir).spawn();
+                }
+            }
+        });
+    }
+}
+
 fn main() -> Result<()> {
     let args: Vec<String> = env::args().collect();
     if args.get(1).map(|x| x.as_str()) == Some("--watch") { return watch_folder(); }
 
     if args.len() < 2 {
-        eprintln!("Usage: rfq-airlock <path-to-rfq.pdf> [optional_buyer_name_to_mask]");
-        std::process::exit(1);
+        let opts = eframe::NativeOptions {
+            viewport: egui::ViewportBuilder::default().with_inner_size([460.0, 260.0]),
+            ..Default::default()
+        };
+        return eframe::run_native("RFQ Airlock", opts, Box::new(|_cc| Ok(Box::new(AirlockGui::default()))))
+            .map_err(|e| anyhow!("GUI error: {}", e));
     }
 
     let pdf_path = Path::new(args.get(1).unwrap());

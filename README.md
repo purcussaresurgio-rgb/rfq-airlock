@@ -54,3 +54,13 @@ sudo apt-get update && sudo apt-get install -y poppler-utils tesseract-ocr
 git clone git@github.com:purcussaresurgio-rgb/rfq-airlock.git && cd rfq-airlock
 cargo build --release && ./target/release/rfq-airlock
 ```
+ with PID/nanosecond-scoped `/tmp` RAII cleanup (`OcrGuard`).
+* **Dual-Format Parser & CSV Injection Guard:** Parses both numbered key-value RFQ blocks and multi-line tabular schedules while neutralizing spreadsheet DDE/formula triggers (`=`, `@`, `\t`, `\r`, non-numeric `+`/`-`) and preserving `+/-` tolerances.
+* **Native Immediate-Mode GUI (`eframe` / `egui 0.29`):** Obsidian & Slate theme (`#0B0F17` / `#121824`) with drag-and-drop ingestion, KPI telemetry cards, auto-loading of the latest CSV on launch, and an inline spreadsheet preview grid.
+
+## Quick Start
+```bash
+sudo apt-get update && sudo apt-get install -y poppler-utils tesseract-ocr
+git clone git@github.com:purcussaresurgio-rgb/rfq-airlock.git && cd rfq-airlock
+cargo build --release && ./target/release/rfq-airlock
+```
